@@ -23,16 +23,20 @@ def plating_demand_and_limits(readings, prediction, band):
             plating_priority_platecell, tuple(plating_reasons))
 
 
-def plating_judge(ticket, signal, mapping, support, model):
+def plating_judge(ticket, signal, mapping, support, model, zone_mapping=None, zone_gate=None):
+    effective_mapping = zone_mapping if zone_mapping is not None else mapping
     raw = model.predict(signal.number)
-    prediction = mapping.apply(raw)
-    band = mapping.band(raw)
+    prediction = effective_mapping.apply(raw)
+    band = effective_mapping.band(raw)
     if not isfinite(prediction):
         raise ValueError('预测应为有限值')
     request, plating_deadline, threshold, plating_priority, plating_errors = plating_demand_and_limits(ticket.readings, prediction, band)
-    plating_reasons = plating_errors + support.reasons
-    if mapping.status in {'NO_LABELS', 'SINGLE_CLASS', 'LOW_SUPPORT'}:
-        plating_reasons += ('CALIBRATION_REVIEW',)
+    plating_reasons = list(plating_errors) + list(support.reasons)
+    if effective_mapping.status in {'NO_LABELS', 'SINGLE_CLASS', 'LOW_SUPPORT'}:
+        plating_reasons.append('CALIBRATION_REVIEW')
+    # 槽级回测结论是自动试算的最终闸门：未通过即转人工，处置量在排产时记 0、不占铜。
+    if zone_gate is not None and not zone_gate.eligible:
+        plating_reasons.append(zone_gate.reason)
     return plating_Candidate(ticket.reference, ticket.area, round(prediction,6), tuple(round(v,6) for v in band),
                      max(1,ceil(request)), round(plating_priority,8), plating_reasons, threshold,
                      tuple(plating_feature_facts(ticket.readings)), plating_deadline, ticket.revision)

@@ -2,13 +2,14 @@ from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 import json
-from .profile import plating_CLASSIFICATION, plating_BASE_CAPACITY
+from .profile import plating_CLASSIFICATION, plating_BASE_CAPACITY, plating_AREA_NAMES
 from .rack_slip.service import plating_reconcile_delivery
 from .tank_chronicle.contracts import plating_Clock
 from .tank_chronicle.service import plating_for_decision, plating_revision_chain, plating_embargo_audit, plating_clock_diagnostics, plating_cutoff_comparison
 from .copper_signals.service import plating_learn_geometry, plating_signal_row, plating_support_check, plating_perturbation_paths, plating_feature_quality, plating_summarize_feature_flags
 from .dose_tree.service import plating_fit, plating_paired, plating_local_sensitivity, plating_measurement_uncertainty, plating_grouped_fit_effects, plating_attribution_breakdown, plating_scored_revisions, plating_low_high_accounts
 from .bath_backtest.service import plating_calibrate, plating_evaluate, plating_benchmark, plating_audit_residuals, plating_reliability_points, plating_choose_operating_threshold
+from .bath_backtest.zone_service import plating_build_zone_gates
 from .bath_shift.service import plating_watch, plating_conditional_population, plating_isolate_mix, plating_paired_historical_reasons, plating_observable_shift_alerts
 from .anode_issue.service import plating_build_plan, plating_judge, plating_affected, plating_reserve_sensitivity, plating_availability_impact
 from .plating_issuebook.service import plating_fingerprint
@@ -39,10 +40,16 @@ class Session:
         self.calibration = plating_calibrate(plating_paired(self.model,cal_rows),plating_CLASSIFICATION)
         baseline = plating_benchmark([row.target for row in plating_training if not row.censored],plating_CLASSIFICATION)
         self.validation = plating_evaluate(plating_paired(self.model,audit_rows),self.calibration,baseline,plating_CLASSIFICATION)
+        # 分区校准只看校准窗；留出窗实耗仅用于覆盖率验收，不回灌校准，防止数据泄漏。
+        self.zone_gates = plating_build_zone_gates(
+            plating_paired(self.model,cal_rows), plating_paired(self.model,audit_rows),
+            plating_CLASSIFICATION, plating_AREA_NAMES)
         self.shift = plating_watch(plating_training,tuple(self.live_signals.values()),self.geometry)
         self.candidates = tuple(plating_judge(ticket,self.live_signals[ticket.reference],self.calibration,
                                       plating_support_check(self.live_signals[ticket.reference],self.geometry,
-                                                    {row.area for row in plating_training}),self.model)
+                                                    {row.area for row in plating_training}),self.model,
+                                      self.zone_gates[ticket.area].calibration.mapping,
+                                      self.zone_gates[ticket.area])
                                 for ticket in self.replay.live)
         self.data_key = plating_fingerprint({'payload':self.source.digest,'window':raw_clock,
                                      'estimator':self.model.describe(),'policy':'platecell-1'})
@@ -52,6 +59,7 @@ class Session:
                             'rejected':len(self.source.rejected),'digest':self.source.digest},
                 'replay':plating_embargo_audit(self.replay),'validation':self.validation.public(),
                 'model':self.model.describe(),'calibration':self.calibration.public(),
+                'zone_gates':[self.zone_gates[area].public() for area in plating_AREA_NAMES],
                 'geometry':self.geometry.inspect(),'shift':self.shift.public(),'as_of':self.clock.scored.isoformat()}
 
     def diagnostics(self):

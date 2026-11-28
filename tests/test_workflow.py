@@ -34,6 +34,24 @@ def test_api_runs_full_business_document(monkeypatch,tmp_path):
     assert plating_client.get('/api/issued/1').json()==plating_issue.json()
 
 
+def test_zone_gates_govern_automatic_trial_eligibility(monkeypatch,tmp_path):
+    monkeypatch.setenv('DECISION_LOG',str(tmp_path/'decisions.db'))
+    plating_client=TestClient(app)
+    report=plating_client.get('/api/plan').json()['report']
+    gates={row['area']:row for row in report['evidence']['zone_gates']}
+    assert len(gates)==3
+    blocked={area for area,gate in gates.items() if not gate['eligible']}
+    for item in report['queue']:
+        if item['area'] in blocked:
+            assert item['state']=='manual' and item['units']==0
+            assert any(code in ('COVERAGE_BELOW_TARGET','INSUFFICIENT_BACKTEST') for code in item['resolution'])
+    for gate in gates.values():
+        if gate['eligible']:
+            assert gate['coverage'] is not None and gate['coverage']>=gate['coverage_target']
+        else:
+            assert gate['reason'] in ('COVERAGE_BELOW_TARGET','INSUFFICIENT_BACKTEST')
+
+
 def test_diagnostics_and_records_cite_same_training_window(monkeypatch,tmp_path):
     monkeypatch.setenv('DECISION_LOG',str(tmp_path/'decisions.db'))
     plating_client=TestClient(app)
