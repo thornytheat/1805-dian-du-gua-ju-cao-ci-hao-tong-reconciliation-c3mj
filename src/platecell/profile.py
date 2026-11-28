@@ -1,0 +1,14 @@
+plating_TITLE = '电镀挂具槽次耗铜对账'
+plating_ROLE = '电镀车间工艺员'
+plating_DOCUMENT = '挂具领铜工单'
+plating_OUTCOME = '补铜需求'
+plating_UNIT = '千克'
+plating_ACTION = '开具补铜单'
+plating_HOLD = '隔离串槽挂具记录'
+plating_BASE_CAPACITY = 165
+plating_CAPACITY_LABEL = '可发铜料千克'
+plating_AREA_NAMES = ('酸铜一槽', '酸铜二槽', '小件槽')
+plating_BRIEF = '补铜申请按槽号对账。槽液证据冲突时不生成领用量。'
+plating_FIELDS = (('rack_area', '挂具有效面积', '5', '68'), ('amp_hours', '槽次安时', '10', '56'), ('conductivity', '槽液导电指数', '1', '24'), ('rinse_count', '漂洗次数', '0', '11'))
+plating_ALGORITHM = 'tree'
+plating_CLASSIFICATION = False
